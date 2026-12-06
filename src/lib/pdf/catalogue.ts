@@ -451,6 +451,8 @@ export function layoutCatalogue(groups: Group[], m: Metrics, opts: { continuousS
     indexStretch.push(left <= IDX_AVAIL * 0.35);
     start += k;
   }
+  // A one-column index that fits a single page fills the whole page.
+  if (single && indexStretch.length === 1) indexStretch[0] = true;
 
   return { pages, index, indexPages, indexFree, indexStretch, indexSingle: single };
 }
