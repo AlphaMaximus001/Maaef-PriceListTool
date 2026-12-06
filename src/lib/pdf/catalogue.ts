@@ -50,6 +50,8 @@ export type Layout = {
   indexPages: IndexEntry[][][];
   indexFree: number[][];
   indexStretch: boolean[];
+  /** One column of index entries (all categories one below the other). */
+  indexSingle: boolean;
 };
 
 /** Shown top-right of every priced page and on the index footer. */
@@ -244,6 +246,12 @@ const STYLES = `
      shared row height), then the leftover space as two watermarked panels. */
   .idx-paired { flex: 1 1 auto; flex-direction: column; align-items: stretch; gap: 0; }
   .idx-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14pt; }
+  .idx-grid.one { grid-template-columns: 1fr; }
+  /* One-column index has room to breathe: larger type and row spacing. */
+  .idx-grid.one .idx-row { padding: 6.5pt 0; gap: 8pt; }
+  .idx-grid.one .idx-row .num { font-size: 8pt; padding: 2pt 4pt; }
+  .idx-grid.one .idx-row .cat { font-size: 9.6pt; }
+  .idx-grid.one .idx-row .rng { font-size: 9.2pt; }
   .idx-voids { flex: 1 1 0; display: flex; gap: 14pt; min-height: 0; }
   .idx-voids .void { flex: 1 1 0; }
   /* Stretched page: the grid takes the full height and its auto rows share the
@@ -365,7 +373,7 @@ export function measureInPage(arg: { groupCount: number; itemCounts: number[] })
 // ── 2. Layout from measured heights ──────────────────────────────────────────
 
 /** Pack rows into pages by real height; pack index entries into columns likewise. */
-export function layoutCatalogue(groups: Group[], m: Metrics, opts: { continuousSerial?: boolean } = {}): Layout {
+export function layoutCatalogue(groups: Group[], m: Metrics, opts: { continuousSerial?: boolean; singleColumnIndex?: boolean } = {}): Layout {
   // A hair of slack absorbs sub-pixel rounding between measuring and printing.
   const AVAIL = m.avail - 1.5;
   const pages: Page[] = [];
@@ -426,13 +434,16 @@ export function layoutCatalogue(groups: Group[], m: Metrics, opts: { continuousS
   const indexPages: IndexEntry[][][] = [];
   const indexFree: number[][] = [];
   const indexStretch: boolean[] = [];
+  const single = !!opts.singleColumnIndex;
+  const total = (es: IndexEntry[]) => es.reduce((t, e) => t + e.h, 0);
+  const idxUsed = (es: IndexEntry[]) => (single ? total(es) : paired(es));
   for (let start = 0; start < index.length; ) {
     let k = 1;
-    while (start + k < index.length && paired(index.slice(start, start + k + 1)) <= IDX_AVAIL) k += 1;
+    while (start + k < index.length && idxUsed(index.slice(start, start + k + 1)) <= IDX_AVAIL) k += 1;
     const es = index.slice(start, start + k);
     const half = Math.ceil(es.length / 2);
-    indexPages.push([es.slice(0, half), es.slice(half)]);
-    const left = Math.max(0, IDX_AVAIL - paired(es));
+    indexPages.push(single ? [es, []] : [es.slice(0, half), es.slice(half)]);
+    const left = Math.max(0, IDX_AVAIL - idxUsed(es));
     indexFree.push([left, left]);
     // Spread the rows over the whole page — unless it is a short last page
     // (e.g. a few entries spilling onto page 2), where stretching would look
@@ -441,7 +452,7 @@ export function layoutCatalogue(groups: Group[], m: Metrics, opts: { continuousS
     start += k;
   }
 
-  return { pages, index, indexPages, indexFree, indexStretch };
+  return { pages, index, indexPages, indexFree, indexStretch, indexSingle: single };
 }
 
 function pageRange(e: IndexEntry): string {
@@ -450,19 +461,21 @@ function pageRange(e: IndexEntry): string {
 
 // ── 3. Final pages ───────────────────────────────────────────────────────────
 
-function indexPagesHtml(indexPages: IndexEntry[][][], indexFree: number[][], indexStretch: boolean[], code?: string): string {
+function indexPagesHtml(indexPages: IndexEntry[][][], indexFree: number[][], indexStretch: boolean[], single: boolean, code?: string): string {
   return indexPages
     .map((cols, pi) => {
       const [left, right] = cols;
       const cell = (e?: IndexEntry) => (e ? idxRowHtml(e.n, e.category, pageRange(e)) : `<div></div>`);
       let grid = "";
-      for (let i = 0; i < left.length; i++) grid += cell(left[i]) + cell(right[i]);
+      for (let i = 0; i < left.length; i++) grid += single ? cell(left[i]) : cell(left[i]) + cell(right[i]);
       const free = indexFree[pi][0];
       const below = indexStretch[pi]
         ? ""
-        : `<div class="idx-voids">${voidHtml(INDEX_COL_W, 2, free)}${voidHtml(INDEX_COL_W, 2, free)}</div>`;
+        : single
+          ? `<div class="idx-voids">${voidHtml(PAGE_INNER_W, 5, free)}</div>`
+          : `<div class="idx-voids">${voidHtml(INDEX_COL_W, 2, free)}${voidHtml(INDEX_COL_W, 2, free)}</div>`;
       return `<section class="page">${indexHeadHtml()}
-        <div class="idx-cols idx-paired${indexStretch[pi] ? " stretch" : ""}"><div class="idx-grid">${grid}</div>${below}</div>
+        <div class="idx-cols idx-paired${indexStretch[pi] ? " stretch" : ""}"><div class="idx-grid${single ? " one" : ""}">${grid}</div>${below}</div>
         <div class="idx-foot"><span class="code">${codeTag(code)}</span><span>${PRICE_LIST_LABEL}</span></div>
       </section>`;
     })
@@ -489,7 +502,7 @@ function cataloguePagesHtml(pages: Page[], currency: string, code?: string): str
  * back to its creator.
  */
 export function buildCatalogueHtml(layout: Layout, currency: string, fontCss: string, code?: string): string {
-  return doc(fontCss, indexPagesHtml(layout.indexPages, layout.indexFree, layout.indexStretch, code) + cataloguePagesHtml(layout.pages, currency, code));
+  return doc(fontCss, indexPagesHtml(layout.indexPages, layout.indexFree, layout.indexStretch, layout.indexSingle, code) + cataloguePagesHtml(layout.pages, currency, code));
 }
 
 /**

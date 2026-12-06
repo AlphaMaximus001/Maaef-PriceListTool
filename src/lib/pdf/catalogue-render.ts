@@ -49,7 +49,7 @@ async function devanagariFontCss(): Promise<string> {
 export async function renderCataloguePdf(
   items: CatalogueItem[],
   code?: string,
-  opts: { continuousSerial?: boolean } = {},
+  opts: { continuousSerial?: boolean; singleColumnIndex?: boolean } = {},
 ): Promise<Buffer> {
   const fontCss = await devanagariFontCss();
   const groups = groupItems(items);
