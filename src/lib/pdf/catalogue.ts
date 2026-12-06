@@ -365,7 +365,7 @@ export function measureInPage(arg: { groupCount: number; itemCounts: number[] })
 // ── 2. Layout from measured heights ──────────────────────────────────────────
 
 /** Pack rows into pages by real height; pack index entries into columns likewise. */
-export function layoutCatalogue(groups: Group[], m: Metrics): Layout {
+export function layoutCatalogue(groups: Group[], m: Metrics, opts: { continuousSerial?: boolean } = {}): Layout {
   // A hair of slack absorbs sub-pixel rounding between measuring and printing.
   const AVAIL = m.avail - 1.5;
   const pages: Page[] = [];
@@ -379,8 +379,9 @@ export function layoutCatalogue(groups: Group[], m: Metrics): Layout {
   };
   const index: IndexEntry[] = [];
 
+  let serial = 1; // running S.No across categories when opts.continuousSerial
   groups.forEach((g, gi) => {
-    let sno = 1;
+    let sno = opts.continuousSerial ? serial : 1;
     let i = 0;
     let continued = false;
     let from = 0;
@@ -406,6 +407,7 @@ export function layoutCatalogue(groups: Group[], m: Metrics): Layout {
       continued = true;
       if (i < g.items.length) flush(); // category overflows → continue on the next page
     }
+    if (opts.continuousSerial) serial = sno;
     index.push({ n: gi + 1, category: g.category, from, to, h: m.idx[gi] });
   });
   if (cur.blocks.length) flush();

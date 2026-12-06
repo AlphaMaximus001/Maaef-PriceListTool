@@ -46,7 +46,11 @@ async function devanagariFontCss(): Promise<string> {
  *      (sub-pixel drift between measuring and the real tables), re-pack with that
  *      overflow as extra margin. A row can never print under the footer.
  */
-export async function renderCataloguePdf(items: CatalogueItem[], code?: string): Promise<Buffer> {
+export async function renderCataloguePdf(
+  items: CatalogueItem[],
+  code?: string,
+  opts: { continuousSerial?: boolean } = {},
+): Promise<Buffer> {
   const fontCss = await devanagariFontCss();
   const groups = groupItems(items);
   const currency = items[0]?.currency ?? "INR";
@@ -71,7 +75,7 @@ export async function renderCataloguePdf(items: CatalogueItem[], code?: string):
         ...metrics,
         avail: metrics.avail - slack,
         idxAvail: metrics.idxAvail - slack,
-      });
+      }, opts);
       await page.setContent(buildCatalogueHtml(layout, currency, fontCss, code), { waitUntil: "load" });
       await page.evaluate(() => document.fonts.ready);
       const over = await page.evaluate(overflowInPage);
